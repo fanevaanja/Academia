@@ -440,6 +440,40 @@ describe('Mission Finale — Fonctionnalités A–N & Sécurité Scoped RBAC', (
     const denyRes = await api(`/students/${studentCollegeId}`, {}, scopedUserToken);
     expect(denyRes.status).toBe(403);
 
+    const exportRes = await api('/students/export?includeArchived=true', {}, scopedUserToken);
+    expect(exportRes.status).toBe(200);
+    const scopedCsv = await exportRes.text();
+    expect(scopedCsv).toContain('Alice');
+    expect(scopedCsv).not.toContain('Chloe');
+
+    const deniedEnrollment = await api(`/students/${studentCollegeId}/enrollments`, {
+      method: 'POST',
+      body: JSON.stringify({ academicYearId: yearId, classId: collegeClassId }),
+    }, scopedUserToken);
+    expect(deniedEnrollment.status).toBe(403);
+
+    const collegeDossier = await (await api(`/students/${studentCollegeId}`, {}, adminToken)).json();
+    const collegeEnrollmentId = collegeDossier.enrollments[0].id;
+    expect((await api(`/students/enrollments/${collegeEnrollmentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'TRANSFERRED' }),
+    }, scopedUserToken)).status).toBe(403);
+    expect((await api(`/students/enrollments/${collegeEnrollmentId}`, {
+      method: 'DELETE',
+    }, scopedUserToken)).status).toBe(403);
+
+    const aliceDossier = await (await api(`/students/${studentAliceId}`, {}, adminToken)).json();
+    const guardianId = aliceDossier.guardians[0].guardianId;
+    expect((await api(`/guardians/${guardianId}/students`, {
+      method: 'POST',
+      body: JSON.stringify({ studentId: studentCollegeId }),
+    }, scopedUserToken)).status).toBe(403);
+
+    expect((await api('/report-cards/generate', {
+      method: 'POST',
+      body: JSON.stringify({ classId: collegeClassId, termId }),
+    }, scopedUserToken)).status).toBe(403);
+
     // COLLEGE class roster forbidden
     const denyClass = await api(`/classes/${collegeClassId}/students`, {}, scopedUserToken);
     expect(denyClass.status).toBe(403);
@@ -460,6 +494,23 @@ describe('Mission Finale — Fonctionnalités A–N & Sécurité Scoped RBAC', (
     expect(listRes.status).toBe(200);
     const cards = (await listRes.json()).items;
     expect(cards.length).toBe(2);
+
+    const collegeGeneration = await api('/report-cards/generate', {
+      method: 'POST',
+      body: JSON.stringify({ classId: collegeClassId, termId }),
+    });
+    expect(collegeGeneration.status).toBe(201);
+    const collegeCards = (await (await api(
+      `/report-cards/class?classId=${collegeClassId}&termId=${termId}`
+    )).json()).items;
+    expect(collegeCards.length).toBeGreaterThan(0);
+    const outOfScopeCardId = collegeCards[0].id;
+    expect((await api(`/report-cards/${outOfScopeCardId}`, {}, scopedUserToken)).status).toBe(403);
+    expect((await api(`/report-cards/${outOfScopeCardId}/pdf`, {}, scopedUserToken)).status).toBe(403);
+    expect((await api(`/report-cards/${outOfScopeCardId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ teacherRemark: 'hors scope' }),
+    }, scopedUserToken)).status).toBe(403);
 
     // Compute level ranks across Tle S1 & Tle S2
     const lrRes = await api('/report-cards/class/compute-level-ranks', {

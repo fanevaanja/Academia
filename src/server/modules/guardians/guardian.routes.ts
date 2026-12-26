@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   assertGuardianInScope,
+  assertStudentInScope,
   getAllowedGuardianIdsForScope,
   resolveUserAccessScope,
 } from '../../middleware/accessScope.ts';
@@ -57,6 +58,9 @@ guardiansRouter.post(
       const parsed = createGuardianSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new ValidationError('Données parent invalides.', parsed.error.flatten());
+      }
+      if (parsed.data.initialStudentLink) {
+        await assertStudentInScope(req.currentUser!, parsed.data.initialStudentLink.studentId);
       }
       const created = await service.createGuardian(parsed.data, {
         id: req.currentUser!.id,
@@ -124,6 +128,8 @@ guardiansRouter.post(
       if (!parsed.success) {
         throw new ValidationError('Données d’association invalides.', parsed.error.flatten());
       }
+      await assertGuardianInScope(req.currentUser!, id);
+      await assertStudentInScope(req.currentUser!, parsed.data.studentId);
       const updated = await service.linkStudentToGuardian(id, parsed.data, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
@@ -147,6 +153,8 @@ guardiansRouter.delete(
       if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(studentId) || studentId <= 0) {
         throw new ValidationError('Identifiant invalide.');
       }
+      await assertGuardianInScope(req.currentUser!, id);
+      await assertStudentInScope(req.currentUser!, studentId);
       const updated = await service.unlinkStudentFromGuardian(id, studentId, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
@@ -179,4 +187,3 @@ guardiansRouter.delete(
     }
   }
 );
-

@@ -136,8 +136,14 @@ export async function listStudents(
   return buildPaginatedResult(items, total, query.page, query.limit);
 }
 
-export async function exportStudentsCsv(query: ListStudentsQuery): Promise<string> {
-  const { items } = await repo.findStudents({ ...query, page: 1, limit: 1000 });
+export async function exportStudentsCsv(
+  query: ListStudentsQuery,
+  allowedStudentIds?: number[] | null
+): Promise<string> {
+  const { items } = await repo.findStudents(
+    { ...query, page: 1, limit: 1000 },
+    allowedStudentIds
+  );
   return serializeStudentsCsv(items);
 }
 

@@ -52,19 +52,28 @@ function noStoreCacheMiddleware(_req: Request, res: Response, next: NextFunction
   next();
 }
 
-function resolveTrustProxy(): boolean | number | string {
+export function resolveTrustProxy(): boolean | number | string {
   const raw = process.env.TRUST_PROXY?.trim();
   if (!raw || raw.toLowerCase() === 'false' || raw === '0') {
     return false;
   }
   if (raw.toLowerCase() === 'true') {
-    return true;
+    throw new Error(
+      'TRUST_PROXY=true est interdit : configurez les IP/CIDR des reverse proxies de confiance ou un nombre de sauts explicite (1 à 5).'
+    );
   }
   const asNum = Number(raw);
   if (Number.isInteger(asNum) && asNum > 0) {
+    if (asNum > 5) {
+      throw new Error('TRUST_PROXY en nombre de sauts doit être compris entre 1 et 5.');
+    }
     return asNum;
   }
-  return raw;
+  const proxies = raw.split(',').map((value) => value.trim()).filter(Boolean);
+  if (proxies.length === 0) {
+    throw new Error('TRUST_PROXY doit contenir une IP, un CIDR ou un nombre de sauts valide.');
+  }
+  return proxies.join(',');
 }
 
 function getRateLimitIp(req: Request): string {

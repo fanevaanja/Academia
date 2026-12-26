@@ -74,6 +74,15 @@ function buildActor(req: Parameters<typeof requireAuth>[0]) {
   };
 }
 
+async function assertReportCardInScope(user: NonNullable<Parameters<typeof assertClassInScope>[0]>, id: number) {
+  const [card] = await db
+    .select({ classId: reportCards.classId })
+    .from(reportCards)
+    .where(eq(reportCards.id, id))
+    .limit(1);
+  if (card) await assertClassInScope(user, card.classId);
+}
+
 reportCardsRouter.get(
   '/class',
   requireAuth,
@@ -221,6 +230,7 @@ reportCardsRouter.post(
       if (!parsed.success) {
         throw new ValidationError('Données de génération invalides.', parsed.error.flatten());
       }
+      await assertClassInScope(req.currentUser!, parsed.data.classId);
       const result = await service.generateClassReportCards(parsed.data, buildActor(req));
       res.status(201).json(result);
     } catch (error) {
@@ -239,6 +249,7 @@ reportCardsRouter.post(
       if (!parsed.success) {
         throw new ValidationError('Paramètres invalides.', parsed.error.flatten());
       }
+      await assertClassInScope(req.currentUser!, parsed.data.classId);
       const result = await service.validateAllClassCards(parsed.data, buildActor(req));
       res.json(result);
     } catch (error) {
@@ -285,6 +296,7 @@ reportCardsRouter.get(
         buildActor(req),
         parsed.data.seal
       );
+      if (result.card) await assertReportCardInScope(req.currentUser!, result.card.id);
       res.json(result);
     } catch (error) {
       next(error);
@@ -302,6 +314,7 @@ reportCardsRouter.get(
       if (!Number.isInteger(id) || id <= 0) {
         throw new ValidationError('Identifiant de bulletin invalide.');
       }
+      await assertReportCardInScope(req.currentUser!, id);
       const detail = await service.getReportCardDetail(id, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
@@ -325,6 +338,7 @@ reportCardsRouter.patch(
       if (!Number.isInteger(id) || id <= 0) {
         throw new ValidationError('Identifiant de bulletin invalide.');
       }
+      await assertReportCardInScope(req.currentUser!, id);
       const parsed = updateReportCardSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new ValidationError('Données de mise à jour invalides.', parsed.error.flatten());
@@ -353,6 +367,7 @@ reportCardsRouter.post(
       if (!Number.isInteger(id) || id <= 0) {
         throw new ValidationError('Identifiant de bulletin invalide.');
       }
+      await assertReportCardInScope(req.currentUser!, id);
       const updated = await service.validateReportCard(id, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
@@ -377,6 +392,7 @@ reportCardsRouter.post(
       if (!Number.isInteger(id) || id <= 0) {
         throw new ValidationError('Identifiant de bulletin invalide.');
       }
+      await assertReportCardInScope(req.currentUser!, id);
       const updated = await service.reopenReportCard(id, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
@@ -401,6 +417,7 @@ reportCardsRouter.delete(
       if (!Number.isInteger(id) || id <= 0) {
         throw new ValidationError('Identifiant de bulletin invalide.');
       }
+      await assertReportCardInScope(req.currentUser!, id);
       await service.deleteReportCard(id, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
@@ -425,6 +442,7 @@ reportCardsRouter.get(
       if (!Number.isInteger(id) || id <= 0) {
         throw new ValidationError('Identifiant de bulletin invalide.');
       }
+      await assertReportCardInScope(req.currentUser!, id);
       const { buffer, filename } = await service.generateReportCardPdf(id, buildActor(req));
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -448,6 +466,7 @@ reportCardsRouter.get(
       if (!Number.isInteger(id) || id <= 0) {
         throw new ValidationError('Identifiant de bulletin invalide.');
       }
+      await assertReportCardInScope(req.currentUser!, id);
       const { buffer, filename } = await service.generateReportCardDocx(id, buildActor(req));
       res.setHeader(
         'Content-Type',

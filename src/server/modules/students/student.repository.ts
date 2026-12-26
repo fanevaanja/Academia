@@ -130,10 +130,18 @@ export async function generateNextMatricule(prefixYear = new Date().getFullYear(
 }
 
 export async function findStudents(
-  query: ListStudentsQuery
+  query: ListStudentsQuery,
+  studentIds?: number[] | null
 ): Promise<{ items: StudentItem[]; total: number }> {
   try {
     const conditions = [];
+    if (studentIds !== undefined && studentIds !== null) {
+      if (studentIds.length === 0) {
+        conditions.push(eq(students.id, -1));
+      } else {
+        conditions.push(inArray(students.id, studentIds));
+      }
+    }
     if (!query.includeArchived) {
       conditions.push(eq(students.isArchived, false));
     }
@@ -622,4 +630,3 @@ export async function deleteEnrollmentRecord(enrollmentId: number): Promise<void
     throw new Error('Échec de la suppression de l’inscription.', { cause: error });
   }
 }
-

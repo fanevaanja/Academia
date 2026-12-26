@@ -1,9 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { Router } from 'express';
 import { db } from '../../../db/index.ts';
-import { students } from '../../../db/schema.ts';
+import { enrollments, students } from '../../../db/schema.ts';
 import {
   assertClassInScope,
+  assertGuardianInScope,
   assertStudentInScope,
   getAllowedStudentIdsForScope,
   resolveUserAccessScope,
@@ -94,7 +95,9 @@ studentsRouter.get(
       if (!parsed.success) {
         throw new ValidationError('Paramètres d’export invalides.', parsed.error.flatten());
       }
-      const csv = await service.exportStudentsCsv(parsed.data);
+      const scope = await resolveUserAccessScope(req.currentUser!);
+      const allowedIds = await getAllowedStudentIdsForScope(scope);
+      const csv = await service.exportStudentsCsv(parsed.data, allowedIds);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="eleves-academia.csv"');
       res.send(csv);
@@ -113,6 +116,12 @@ studentsRouter.post(
       const parsed = importCsvStudentsSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new ValidationError('Fichier CSV invalide.', parsed.error.flatten());
+      }
+      const scope = await resolveUserAccessScope(req.currentUser!);
+      if (parsed.data.classId) {
+        await assertClassInScope(req.currentUser!, parsed.data.classId);
+      } else if (!scope.unrestricted) {
+        throw new ForbiddenError('Une classe autorisée est requise pour importer des élèves dans votre périmètre.');
       }
       const summary = await service.importStudentsFromCsv(parsed.data, {
         id: req.currentUser!.id,
@@ -144,8 +153,16 @@ studentsRouter.post(
           'Permission requise (students:medical_write) pour renseigner des notes médicales.'
         );
       }
+      const scope = await resolveUserAccessScope(req.currentUser!);
       if (parsed.data.initialEnrollment?.classId) {
         await assertClassInScope(req.currentUser!, parsed.data.initialEnrollment.classId);
+      } else if (!scope.unrestricted) {
+        throw new ForbiddenError('Une inscription dans une classe autorisée est requise pour créer cet élève.');
+      }
+      for (const guardian of parsed.data.guardians ?? []) {
+        if (guardian.existingGuardianId) {
+          await assertGuardianInScope(req.currentUser!, guardian.existingGuardianId);
+        }
       }
       const created = await service.createStudent(parsed.data, {
         id: req.currentUser!.id,
@@ -256,6 +273,8 @@ studentsRouter.post(
       if (!parsed.success) {
         throw new ValidationError('Données d’inscription invalides.', parsed.error.flatten());
       }
+      await assertStudentInScope(req.currentUser!, id);
+      await assertClassInScope(req.currentUser!, parsed.data.classId);
       const enrollment = await service.enrollStudent(id, parsed.data, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
@@ -282,6 +301,18 @@ studentsRouter.patch(
       if (!parsed.success) {
         throw new ValidationError('Données invalides.', parsed.error.flatten());
       }
+      const [existing] = await db
+        .select({ studentId: enrollments.studentId, classId: enrollments.classId })
+        .from(enrollments)
+        .where(eq(enrollments.id, enrollmentId))
+        .limit(1);
+      if (existing) {
+        await assertStudentInScope(req.currentUser!, existing.studentId);
+        await assertClassInScope(req.currentUser!, existing.classId);
+      }
+      if (parsed.data.classId !== undefined) {
+        await assertClassInScope(req.currentUser!, parsed.data.classId);
+      }
       const updated = await service.updateEnrollment(enrollmentId, parsed.data, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
@@ -304,6 +335,15 @@ studentsRouter.delete(
       if (!Number.isInteger(enrollmentId) || enrollmentId <= 0) {
         throw new ValidationError('Identifiant d’inscription invalide.');
       }
+      const [existing] = await db
+        .select({ studentId: enrollments.studentId, classId: enrollments.classId })
+        .from(enrollments)
+        .where(eq(enrollments.id, enrollmentId))
+        .limit(1);
+      if (existing) {
+        await assertStudentInScope(req.currentUser!, existing.studentId);
+        await assertClassInScope(req.currentUser!, existing.classId);
+      }
       await service.deleteEnrollment(enrollmentId, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
@@ -315,4 +355,3 @@ studentsRouter.delete(
     }
   }
 );
-
