@@ -318,8 +318,22 @@ describe('Security Hardening & Access Control', () => {
       SQLITE_DB_PATH: ':memory:',
       LOCAL_SESSION_SECRET: 'too-short',
       REPORT_CARD_SIGNING_SECRET: 'too-short',
+      AUTH_RATE_LIMIT_SECRET: 'too-short',
     });
-    expect(invalidResult.errors.length).toBeGreaterThanOrEqual(5);
+    expect(invalidResult.errors.length).toBeGreaterThanOrEqual(6);
+
+    const reusedSecretResult = validateProductionEnv({
+      NODE_ENV: 'production',
+      OPEN_TEST_ACCESS: 'false',
+      CORS_ALLOWED_ORIGINS: 'https://academia.lycee-jean-moulin.fr',
+      SQLITE_DB_PATH: '/var/lib/academia/academia.db',
+      LOCAL_SESSION_SECRET: 'a'.repeat(32),
+      REPORT_CARD_SIGNING_SECRET: 'b'.repeat(32),
+      AUTH_RATE_LIMIT_SECRET: 'a'.repeat(32),
+    });
+    expect(reusedSecretResult.errors).toContain(
+      'AUTH_RATE_LIMIT_SECRET doit être distinct de LOCAL_SESSION_SECRET.'
+    );
 
     const validResult = validateProductionEnv({
       NODE_ENV: 'production',
@@ -329,6 +343,7 @@ describe('Security Hardening & Access Control', () => {
       SQLITE_DB_PATH: '/var/lib/academia/academia.db',
       LOCAL_SESSION_SECRET: 'a'.repeat(32),
       REPORT_CARD_SIGNING_SECRET: 'b'.repeat(32),
+      AUTH_RATE_LIMIT_SECRET: 'c'.repeat(32),
     });
     expect(validResult.errors).toEqual([]);
   });

@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { createHmac } from 'node:crypto';
 import { checkDatabaseHealth } from '../db/index.ts';
+import { getAuthRateLimitSecret } from './modules/auth/local-auth.ts';
 import { errorHandler } from './middleware/errorHandler.ts';
 import { SqliteRateLimitStore } from './middleware/sqliteRateLimitStore.ts';
 import { academicYearsRouter } from './modules/academic-years/academic-year.routes.ts';
@@ -71,11 +72,7 @@ function getRateLimitIp(req: Request): string {
 }
 
 function getAuthAccountKey(email: string, ip: string): string {
-  const secret =
-    process.env.AUTH_RATE_LIMIT_SECRET?.trim() ||
-    process.env.LOCAL_SESSION_SECRET?.trim() ||
-    'academia-development-auth-rate-limit-secret';
-  const emailDigest = createHmac('sha256', secret).update(email, 'utf8').digest('hex');
+  const emailDigest = createHmac('sha256', getAuthRateLimitSecret()).update(email, 'utf8').digest('hex');
   return `${ip}|${emailDigest}`;
 }
 

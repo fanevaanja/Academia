@@ -548,7 +548,31 @@ function registerIpcHandlers() {
 
   ipcMain.handle('desktop:save-config', async (event, patch) => {
     assertTrustedIpcSender(event, 'desktop');
-    const saved = await saveConfig(patch);
+    const safePatch = validateConfigPatch(patch);
+    const previousMode = currentConfig.mode;
+    const previousRemoteUrl = currentConfig.remoteUrl;
+    const nextMode = safePatch.mode === undefined ? previousMode : safePatch.mode;
+    const nextRemoteUrl =
+      safePatch.remoteUrl === undefined
+        ? previousRemoteUrl
+        : safePatch.remoteUrl.trim()
+          ? normalizeRemoteServerUrl(safePatch.remoteUrl)
+          : '';
+
+    if (
+      nextMode === 'lan' &&
+      (previousMode !== nextMode || previousRemoteUrl !== nextRemoteUrl)
+    ) {
+      const check = await testRemoteServer(nextRemoteUrl);
+      if (!check.ok) {
+        throw new Error(check.error || 'Serveur de l’école inaccessible.');
+      }
+    }
+
+    const saved = await saveConfig(safePatch);
+    if (previousMode !== saved.mode || previousRemoteUrl !== saved.remoteUrl) {
+      await fs.unlink(getTokenPath()).catch(() => undefined);
+    }
     return buildConfigPayload(saved);
   });
 

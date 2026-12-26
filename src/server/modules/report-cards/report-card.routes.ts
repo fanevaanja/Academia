@@ -39,7 +39,7 @@ async function recomputeLevelRanksForClassTerm(classId: number, termId: number) 
 
   const evaluated = cards
     .filter((c) => c.generalAverage !== null && c.generalAverage !== '' && Number.isFinite(Number(c.generalAverage)))
-    .map((c) => ({ id: c.id, avg: Number(c.generalAverage) }))
+    .map((c) => ({ id: c.id, avg: Number(c.generalAverage), rank: 0 }))
     .sort((a, b) => b.avg - a.avg);
 
   const cohortTotal = cards.length;
@@ -50,11 +50,17 @@ async function recomputeLevelRanksForClassTerm(classId: number, termId: number) 
       rank = i + 1;
       prevAvg = evaluated[i].avg;
     }
-    await db
-      .update(reportCards)
-      .set({ levelRank: rank, levelTotalStudents: cohortTotal, updatedAt: new Date() })
-      .where(eq(reportCards.id, evaluated[i].id));
+    evaluated[i].rank = rank;
   }
+
+  await db.transaction(async (tx) => {
+    for (const item of evaluated) {
+      await tx
+        .update(reportCards)
+        .set({ levelRank: item.rank, levelTotalStudents: cohortTotal, updatedAt: new Date() })
+        .where(eq(reportCards.id, item.id));
+    }
+  });
   return { updated: evaluated.length, cohortTotal };
 }
 

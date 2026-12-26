@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { eq, lt } from 'drizzle-orm';
@@ -243,13 +243,31 @@ export function hashLocalPassword(password: string): string {
   return `scrypt$${salt}$${derived}`;
 }
 
+function deriveScryptAsync(password: string, salt: string, keyLength: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, keyLength, SCRYPT_OPTIONS, (error, derived) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve(derived);
+    });
+  });
+}
+
+export async function hashLocalPasswordAsync(password: string): Promise<string> {
+  const salt = randomBytes(16).toString('hex');
+  const derived = await deriveScryptAsync(password, salt, 64);
+  return `scrypt$${salt}$${derived.toString('hex')}`;
+}
+
 export function verifyLocalPassword(password: string, storedHash: string): boolean {
   const parts = storedHash.split('$');
   if (parts.length !== 3 || parts[0] !== 'scrypt') {
     return false;
   }
   const [, salt, expectedHex] = parts;
-  if (!salt || !expectedHex) {
+  if (!/^[a-f0-9]{32}$/i.test(salt) || !/^[a-f0-9]{128}$/i.test(expectedHex)) {
     return false;
   }
   try {
@@ -262,6 +280,44 @@ export function verifyLocalPassword(password: string, storedHash: string): boole
   } catch {
     return false;
   }
+}
+
+export async function verifyLocalPasswordAsync(password: string, storedHash: string): Promise<boolean> {
+  const parts = storedHash.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, expectedHex] = parts;
+  if (!/^[a-f0-9]{32}$/i.test(salt) || !/^[a-f0-9]{128}$/i.test(expectedHex)) return false;
+  try {
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    if (expectedBuf.length === 0 || expectedBuf.toString('hex') !== expectedHex.toLowerCase()) return false;
+    const actualBuf = await deriveScryptAsync(password, salt, expectedBuf.length);
+    return actualBuf.length === expectedBuf.length && timingSafeEqual(actualBuf, expectedBuf);
+  } catch {
+    return false;
+  }
+}
+
+export function getAuthRateLimitSecret(): Buffer {
+  const configured = process.env.AUTH_RATE_LIMIT_SECRET?.trim();
+  if (configured) {
+    if (configured.length < 32) {
+      throw new Error('Configuration invalide : AUTH_RATE_LIMIT_SECRET doit contenir au moins 32 caractères.');
+    }
+    assertDistinctSecrets(
+      configured,
+      process.env.LOCAL_SESSION_SECRET?.trim(),
+      'AUTH_RATE_LIMIT_SECRET',
+      'LOCAL_SESSION_SECRET'
+    );
+    assertDistinctSecrets(
+      configured,
+      process.env.REPORT_CARD_SIGNING_SECRET?.trim(),
+      'AUTH_RATE_LIMIT_SECRET',
+      'REPORT_CARD_SIGNING_SECRET'
+    );
+    return Buffer.from(configured, 'utf8');
+  }
+  return createHmac('sha256', getSessionSecret()).update('academia/auth-rate-limit/v1', 'utf8').digest();
 }
 
 export interface LocalSessionPayload {

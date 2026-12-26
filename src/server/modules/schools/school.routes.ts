@@ -15,10 +15,11 @@ import {
 } from '../../shared/errors.ts';
 import { recordAuditEvent } from '../audit/audit.service.ts';
 import {
-  hashLocalPassword,
+  getAuthRateLimitSecret,
+  hashLocalPasswordAsync,
   issueLocalSessionToken,
   validatePasswordStrength,
-  verifyLocalPassword,
+  verifyLocalPasswordAsync,
 } from '../auth/local-auth.ts';
 import * as userRepo from '../users/user.repository.ts';
 
@@ -26,6 +27,12 @@ const LOGIN_MAX_FAILURES = 5;
 const LOGIN_ATTEMPT_RETENTION_MS = 24 * 60 * 60 * 1000;
 const PROGRESSIVE_BACKOFF_MS = [60_000, 120_000, 300_000, 900_000] as const;
 let lastAttemptPruneMs = 0;
+let dummyPasswordHashPromise: Promise<string> | undefined;
+
+function getDummyPasswordHash(): Promise<string> {
+  dummyPasswordHashPromise ??= hashLocalPasswordAsync(randomBytes(32).toString('hex'));
+  return dummyPasswordHashPromise;
+}
 
 function computeLockoutDurationMs(failures: number): number {
   if (failures < LOGIN_MAX_FAILURES) return 0;
@@ -34,13 +41,9 @@ function computeLockoutDurationMs(failures: number): number {
 }
 
 function getLoginAttemptKey(email: string, ip: string | undefined): string {
-  const secret =
-    process.env.AUTH_RATE_LIMIT_SECRET?.trim() ||
-    process.env.LOCAL_SESSION_SECRET?.trim() ||
-    'academia-development-auth-rate-limit-secret';
   const normalizedEmail = email.trim().toLowerCase();
   const normalizedIp = ipKeyGenerator((ip ?? 'unknown').trim(), 64);
-  const emailDigest = createHmac('sha256', secret).update(normalizedEmail, 'utf8').digest('hex');
+  const emailDigest = createHmac('sha256', getAuthRateLimitSecret()).update(normalizedEmail, 'utf8').digest('hex');
   return `${emailDigest}|${normalizedIp}`;
 }
 
@@ -226,8 +229,10 @@ schoolsRouter.post('/register', async (req, res, next) => {
     // Le schéma historique exige encore password_hash ; il reçoit un secret aléatoire
     // inutilisable comme mot de passe partagé et qui n'est jamais exposé à l'API.
     // Hachage effectué hors transaction pour ne pas bloquer le verrou d'écriture SQLite.
-    const passwordHash = hashLocalPassword(randomBytes(32).toString('hex'));
-    const adminPasswordHash = hashLocalPassword(data.password);
+    const [passwordHash, adminPasswordHash] = await Promise.all([
+      hashLocalPasswordAsync(randomBytes(32).toString('hex')),
+      hashLocalPasswordAsync(data.password),
+    ]);
     const resolvedAppName = data.appName.trim().replace(/\s+/g, ' ') || displayName;
 
     let registrationResult: {
@@ -383,7 +388,9 @@ schoolsRouter.post('/login-user', async (req, res, next) => {
     }
     await ensureFoundationSeeded();
     const match = await userRepo.findLocalCredentialByEmail(normalizedEmail);
-    if (!match || !verifyLocalPassword(parsed.data.password, match.passwordHash)) {
+    const passwordHash = match?.passwordHash ?? (await getDummyPasswordHash());
+    const passwordMatches = await verifyLocalPasswordAsync(parsed.data.password, passwordHash);
+    if (!match || !passwordMatches) {
       const nextFailures =
         (attempt && (attempt.lastSeenAt > now - LOGIN_ATTEMPT_RETENTION_MS)
           ? attempt.failures

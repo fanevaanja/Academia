@@ -7,7 +7,7 @@ import {
 } from '../../shared/errors.ts';
 import { buildPaginatedResult, type PaginatedResult } from '../../shared/pagination.ts';
 import { recordAuditEvent } from '../audit/audit.service.ts';
-import { hashLocalPassword, validatePasswordStrength } from '../auth/local-auth.ts';
+import { hashLocalPasswordAsync, validatePasswordStrength } from '../auth/local-auth.ts';
 import * as userRepo from './user.repository.ts';
 import type {
   CreateUserInput,
@@ -79,7 +79,7 @@ export async function createUser(
     phone: input.phone ?? null,
     isActive: input.isActive,
     roleIds: matchedRoles.map((r) => r.id),
-    passwordHash: hashLocalPassword(input.localPassword),
+    passwordHash: await hashLocalPasswordAsync(input.localPassword),
   });
 
   await recordAuditEvent({
@@ -124,7 +124,7 @@ export async function setUserLocalPassword(
 
   await userRepo.updateLocalCredentialAndRevokeSessions(
     targetUserId,
-    hashLocalPassword(password)
+    await hashLocalPasswordAsync(password)
   );
   await recordAuditEvent({
     actorUserId: actor.id,

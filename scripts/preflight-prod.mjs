@@ -91,8 +91,19 @@ export function validateProductionEnv(env) {
     errors.push('REPORT_CARD_SIGNING_SECRET doit contenir au moins 32 caractères.');
   }
 
+  const authRateLimitSecret = (env.AUTH_RATE_LIMIT_SECRET ?? '').trim();
+  if (authRateLimitSecret && authRateLimitSecret.length < 32) {
+    errors.push('AUTH_RATE_LIMIT_SECRET doit contenir au moins 32 caractères.');
+  }
+
   if (sessionSecret && signingSecret && sessionSecret === signingSecret) {
     errors.push('REPORT_CARD_SIGNING_SECRET doit être distinct de LOCAL_SESSION_SECRET.');
+  }
+  if (authRateLimitSecret && sessionSecret && authRateLimitSecret === sessionSecret) {
+    errors.push('AUTH_RATE_LIMIT_SECRET doit être distinct de LOCAL_SESSION_SECRET.');
+  }
+  if (authRateLimitSecret && signingSecret && authRateLimitSecret === signingSecret) {
+    errors.push('AUTH_RATE_LIMIT_SECRET doit être distinct de REPORT_CARD_SIGNING_SECRET.');
   }
 
   const tlsCert = (env.ACADEMIA_TLS_CERT_PATH ?? '').trim();

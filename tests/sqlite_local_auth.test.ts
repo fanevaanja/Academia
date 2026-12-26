@@ -124,6 +124,23 @@ describe('SQLite Mono-School Authentication & Route Security Flow', () => {
     expect(setupBody.token.startsWith('local.')).toBe(true);
     expect(setupBody.user.roles.map((r) => r.code)).toContain('ADMIN');
 
+    const [unknownUserLogin, wrongPasswordLogin] = await Promise.all([
+      fetch(`${baseUrl}/api/v1/schools/login-user`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'absent@ecole.local', password: 'WrongPassword2026' }),
+      }),
+      fetch(`${baseUrl}/api/v1/schools/login-user`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'directeur@ecole.local', password: 'WrongPassword2026' }),
+      }),
+    ]);
+    expect(unknownUserLogin.status).toBe(401);
+    expect(wrongPasswordLogin.status).toBe(401);
+    expect(await unknownUserLogin.json()).toEqual(await wrongPasswordLogin.json());
+    await clearLoginAttemptsFn?.();
+
     // Second registration attempt is permanently refused (409)
     const secondSetupRes = await fetch(`${baseUrl}/api/v1/schools/register`, {
       method: 'POST',

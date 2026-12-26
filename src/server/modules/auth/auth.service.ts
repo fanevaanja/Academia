@@ -4,11 +4,11 @@ import * as userRepo from '../users/user.repository.ts';
 import type { UserWithRoles } from '../users/user.types.ts';
 import type { ChangePasswordInput, UpdateProfileInput } from './auth.schema.ts';
 import {
-  hashLocalPassword,
+  hashLocalPasswordAsync,
   issueLocalSessionToken,
   persistRevokedSessionJti,
   validatePasswordStrength,
-  verifyLocalPassword,
+  verifyLocalPasswordAsync,
 } from './local-auth.ts';
 
 export async function updateOwnProfile(
@@ -41,7 +41,7 @@ export async function changeOwnPassword(
   ipAddress?: string | null
 ): Promise<{ token: string; user: UserWithRoles }> {
   const currentHash = await userRepo.getLocalPasswordHashByUserId(user.id);
-  if (!currentHash || !verifyLocalPassword(input.currentPassword, currentHash)) {
+  if (!currentHash || !(await verifyLocalPasswordAsync(input.currentPassword, currentHash))) {
     throw new UnauthorizedError('Mot de passe actuel incorrect.');
   }
 
@@ -53,7 +53,7 @@ export async function changeOwnPassword(
     throw new ValidationError('Le nouveau mot de passe doit être différent de l’actuel.');
   }
 
-  const newHash = hashLocalPassword(input.newPassword);
+  const newHash = await hashLocalPasswordAsync(input.newPassword);
   const nextVersion = await userRepo.updateLocalCredentialAndRevokeSessions(user.id, newHash);
   const token = issueLocalSessionToken(user.id, user.email, nextVersion);
 
