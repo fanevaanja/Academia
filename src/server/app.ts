@@ -27,6 +27,7 @@ import { tasksRouter } from './modules/tasks/task.routes.ts';
 import { teachersRouter } from './modules/teachers/teacher.routes.ts';
 import { timetableRouter } from './modules/timetable/timetable.routes.ts';
 import { rolesRouter, usersRouter } from './modules/users/user.routes.ts';
+import { getAuthRateLimitSecret } from './shared/secret-files.ts';
 
 function securityHeadersMiddleware(req: Request, res: Response, next: NextFunction): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -57,6 +58,9 @@ function resolveTrustProxy(): boolean | number | string {
     return false;
   }
   if (raw.toLowerCase() === 'true') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('TRUST_PROXY=true est interdit en production : indiquez le nombre de proxies.');
+    }
     return true;
   }
   const asNum = Number(raw);
@@ -71,10 +75,7 @@ function getRateLimitIp(req: Request): string {
 }
 
 function getAuthAccountKey(email: string, ip: string): string {
-  const secret =
-    process.env.AUTH_RATE_LIMIT_SECRET?.trim() ||
-    process.env.LOCAL_SESSION_SECRET?.trim() ||
-    'academia-development-auth-rate-limit-secret';
+  const secret = getAuthRateLimitSecret();
   const emailDigest = createHmac('sha256', secret).update(email, 'utf8').digest('hex');
   return `${ip}|${emailDigest}`;
 }

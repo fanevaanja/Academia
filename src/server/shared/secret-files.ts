@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+let cachedAuthRateLimitSecret: string | null = null;
+
 export interface PersistentSecretOptions {
   secretPath: string;
   minLength: number;
@@ -111,4 +113,36 @@ export function assertDistinctSecrets(
   if (a && b && a === b) {
     throw new Error(`Configuration invalide : ${labelA} doit être strictement différent de ${labelB}.`);
   }
+}
+
+/**
+ * Resolves the secret used to pseudonymize authentication rate-limit keys.
+ * Production must configure a dedicated secret; development gets a random
+ * per-process value rather than a repository-wide fallback.
+ */
+export function getAuthRateLimitSecret(): string {
+  const configured = process.env.AUTH_RATE_LIMIT_SECRET?.trim();
+  if (configured) {
+    if (configured.length < 32) {
+      throw new Error('Configuration invalide : AUTH_RATE_LIMIT_SECRET doit contenir au moins 32 caractères.');
+    }
+    if (configured === process.env.LOCAL_SESSION_SECRET?.trim()) {
+      throw new Error('Configuration invalide : AUTH_RATE_LIMIT_SECRET doit être distinct de LOCAL_SESSION_SECRET.');
+    }
+    if (configured === process.env.REPORT_CARD_SIGNING_SECRET?.trim()) {
+      throw new Error(
+        'Configuration invalide : AUTH_RATE_LIMIT_SECRET doit être distinct de REPORT_CARD_SIGNING_SECRET.'
+      );
+    }
+    return configured;
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Configuration invalide : AUTH_RATE_LIMIT_SECRET est requis en production.');
+  }
+
+  const sessionSecret = process.env.LOCAL_SESSION_SECRET?.trim();
+  if (sessionSecret && sessionSecret.length >= 32) return sessionSecret;
+  cachedAuthRateLimitSecret ??= crypto.randomBytes(32).toString('hex');
+  return cachedAuthRateLimitSecret;
 }

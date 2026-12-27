@@ -143,6 +143,7 @@ describe('Phases 6, 7 & 8 — LAN/TLS Preflight, Sensitive Data Protection & Enc
       SQLITE_DB_PATH: '/var/lib/academia/academia.db',
       LOCAL_SESSION_SECRET: 's'.repeat(32),
       REPORT_CARD_SIGNING_SECRET: 's'.repeat(32),
+      AUTH_RATE_LIMIT_SECRET: 'a'.repeat(32),
       ACADEMIA_TLS_CERT_PATH: '/nonexistent/cert.pem',
       TRUST_PROXY: 'true',
     });
@@ -150,7 +151,7 @@ describe('Phases 6, 7 & 8 — LAN/TLS Preflight, Sensitive Data Protection & Enc
     expect(bad.errors.some((e: string) => e.includes('ACADEMIA_ALLOW_INSECURE_LAN_HTTP'))).toBe(true);
     expect(bad.errors.some((e: string) => e.includes('distinct'))).toBe(true);
     expect(bad.errors.some((e: string) => e.includes('ensemble'))).toBe(true);
-    expect(bad.warnings.some((w: string) => w.includes('TRUST_PROXY'))).toBe(true);
+    expect(bad.errors.some((e: string) => e.includes('TRUST_PROXY'))).toBe(true);
   });
 
   it('Phase 6: refuses to start production server on non-loopback HTTP without TLS or explicit override', async () => {

@@ -329,6 +329,7 @@ describe('Security Hardening & Access Control', () => {
       SQLITE_DB_PATH: '/var/lib/academia/academia.db',
       LOCAL_SESSION_SECRET: 'a'.repeat(32),
       REPORT_CARD_SIGNING_SECRET: 'b'.repeat(32),
+      AUTH_RATE_LIMIT_SECRET: 'c'.repeat(32),
     });
     expect(validResult.errors).toEqual([]);
   });

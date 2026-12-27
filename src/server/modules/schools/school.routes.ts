@@ -21,10 +21,12 @@ import {
   verifyLocalPassword,
 } from '../auth/local-auth.ts';
 import * as userRepo from '../users/user.repository.ts';
+import { getAuthRateLimitSecret } from '../../shared/secret-files.ts';
 
 const LOGIN_MAX_FAILURES = 5;
 const LOGIN_ATTEMPT_RETENTION_MS = 24 * 60 * 60 * 1000;
 const PROGRESSIVE_BACKOFF_MS = [60_000, 120_000, 300_000, 900_000] as const;
+const DUMMY_PASSWORD_HASH = hashLocalPassword(randomBytes(32).toString('hex'));
 let lastAttemptPruneMs = 0;
 
 function computeLockoutDurationMs(failures: number): number {
@@ -34,10 +36,7 @@ function computeLockoutDurationMs(failures: number): number {
 }
 
 function getLoginAttemptKey(email: string, ip: string | undefined): string {
-  const secret =
-    process.env.AUTH_RATE_LIMIT_SECRET?.trim() ||
-    process.env.LOCAL_SESSION_SECRET?.trim() ||
-    'academia-development-auth-rate-limit-secret';
+  const secret = getAuthRateLimitSecret();
   const normalizedEmail = email.trim().toLowerCase();
   const normalizedIp = ipKeyGenerator((ip ?? 'unknown').trim(), 64);
   const emailDigest = createHmac('sha256', secret).update(normalizedEmail, 'utf8').digest('hex');
@@ -383,7 +382,11 @@ schoolsRouter.post('/login-user', async (req, res, next) => {
     }
     await ensureFoundationSeeded();
     const match = await userRepo.findLocalCredentialByEmail(normalizedEmail);
-    if (!match || !verifyLocalPassword(parsed.data.password, match.passwordHash)) {
+    const passwordMatches = verifyLocalPassword(
+      parsed.data.password,
+      match?.passwordHash ?? DUMMY_PASSWORD_HASH
+    );
+    if (!match || !passwordMatches) {
       const nextFailures =
         (attempt && (attempt.lastSeenAt > now - LOGIN_ATTEMPT_RETENTION_MS)
           ? attempt.failures

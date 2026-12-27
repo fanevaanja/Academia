@@ -82,6 +82,12 @@ export function validateProductionEnv(env) {
   }
 
   const sessionSecret = (env.LOCAL_SESSION_SECRET ?? '').trim();
+  const authRateLimitSecret = (env.AUTH_RATE_LIMIT_SECRET ?? '').trim();
+  if (!authRateLimitSecret) {
+    errors.push('AUTH_RATE_LIMIT_SECRET est requis en production.');
+  } else if (authRateLimitSecret.length < 32) {
+    errors.push('AUTH_RATE_LIMIT_SECRET doit contenir au moins 32 caractères.');
+  }
   if (sessionSecret && sessionSecret.length < 32) {
     errors.push('LOCAL_SESSION_SECRET doit contenir au moins 32 caractères.');
   }
@@ -93,6 +99,12 @@ export function validateProductionEnv(env) {
 
   if (sessionSecret && signingSecret && sessionSecret === signingSecret) {
     errors.push('REPORT_CARD_SIGNING_SECRET doit être distinct de LOCAL_SESSION_SECRET.');
+  }
+  if (authRateLimitSecret && sessionSecret && authRateLimitSecret === sessionSecret) {
+    errors.push('AUTH_RATE_LIMIT_SECRET doit être distinct de LOCAL_SESSION_SECRET.');
+  }
+  if (authRateLimitSecret && signingSecret && authRateLimitSecret === signingSecret) {
+    errors.push('AUTH_RATE_LIMIT_SECRET doit être distinct de REPORT_CARD_SIGNING_SECRET.');
   }
 
   const tlsCert = (env.ACADEMIA_TLS_CERT_PATH ?? '').trim();
@@ -109,8 +121,8 @@ export function validateProductionEnv(env) {
   }
 
   if ((env.TRUST_PROXY ?? '').trim().toLowerCase() === 'true') {
-    warnings.push(
-      'TRUST_PROXY=true fait confiance à tous les proxies : préférez un nombre de sauts (ex. 1) ou une adresse IP/sous-réseau précis.'
+    errors.push(
+      'TRUST_PROXY=true est interdit en production : indiquez le nombre de proxies ou une adresse précise.'
     );
   }
 
