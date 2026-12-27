@@ -232,8 +232,8 @@ export function CalendarPage() {
                               <div
                                 key={ev.uid}
                                 title={`${ev.title} (${SOURCE_LABELS[ev.sourceType]})`}
-                                style={{ borderLeftColor: ev.color }}
-                                className="text-[10px] leading-tight truncate px-1 py-0.5 rounded-r bg-[#F7F6F2] dark:bg-[#181F2C] border-l-2 text-slate-800 dark:text-slate-200"
+                                style={{ backgroundColor: ev.color, color: '#FFFFFF' }}
+                                className="text-[10px] leading-tight truncate px-1.5 py-1 rounded-md font-medium shadow-sm"
                               >
                                 {ev.title}
                               </div>
@@ -267,8 +267,8 @@ export function CalendarPage() {
                   {items.map((ev) => (
                     <div
                       key={ev.uid}
-                      style={{ borderLeftColor: ev.color }}
-                      className="p-3 rounded-lg border border-[#E5E2D9] dark:border-[#232B3B] border-l-4 bg-[#FAF9F5] dark:bg-[#181F2C]"
+                      style={{ backgroundColor: ev.color, color: '#FFFFFF' }}
+                      className="p-3 rounded-lg border border-white/20 shadow-sm"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">

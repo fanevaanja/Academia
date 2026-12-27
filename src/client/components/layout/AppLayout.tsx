@@ -24,15 +24,15 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   ScrollText,
   Search,
+  Sun,
+  Moon,
   ShieldCheck,
   SlidersHorizontal,
-  Sun,
   UserCheck,
   UserCircle,
   Users,
@@ -148,7 +148,6 @@ const BREADCRUMB_MAP: Record<string, { section: string; page: string }> = {
 
 const MOBILE_PRIORITY_ROUTES = ['/', '/attendance', '/grades', '/report-cards', '/students', '/classes', '/profile'];
 const SIDEBAR_STORAGE_KEY = 'academia-sidebar-collapsed';
-const SIDEBAR_LIGHT_KEY = 'academia-sidebar-light';
 
 interface PaletteOption {
   id: string;
@@ -248,26 +247,6 @@ export function AppLayout({
       return false;
     }
   });
-
-  const [sidebarLight, setSidebarLight] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_LIGHT_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-
-  const toggleSidebarLight = () => {
-    setSidebarLight((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(SIDEBAR_LIGHT_KEY, next ? '1' : '0');
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  };
 
   interface InboxNotif {
     id: number;
@@ -701,7 +680,7 @@ export function AppLayout({
   const renderSidebar = (isMobileDrawer: boolean) => {
     const collapsed = !isMobileDrawer && sidebarCollapsed;
     const isDashboardActive = location.pathname === '/';
-    const light = sidebarLight;
+    const light = !isDark;
 
     return (
       <div
@@ -990,21 +969,6 @@ export function AppLayout({
               <PanelLeftOpen className="w-4 h-4" />
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={toggleSidebarLight}
-            title={light ? 'Barre latérale sombre' : 'Barre latérale claire'}
-            aria-label={light ? 'Passer la barre latérale en sombre' : 'Passer la barre latérale en clair'}
-            className={`w-full flex items-center justify-center gap-2 px-3 py-1.5 text-[11px] font-medium rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
-              light
-                ? 'text-slate-700 bg-[#FAF9F5] hover:bg-[#F0EEE8] border-[#E5E2D9]'
-                : 'text-slate-300 bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08]'
-            }`}
-          >
-            {light ? <Moon className="w-3.5 h-3.5 shrink-0" /> : <Sun className="w-3.5 h-3.5 shrink-0 text-amber-400" />}
-            {!collapsed && <span>{light ? 'Menu sombre' : 'Menu clair'}</span>}
-          </button>
 
           <div
             className={`flex items-center rounded-xl border ${
